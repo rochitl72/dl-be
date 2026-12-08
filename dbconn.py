@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 import re
 import threading
 from pathlib import Path
@@ -266,10 +267,64 @@ class PGConnection:
             self._raw = None
 
 
+_fb_lock = threading.Lock()
+_fb = {"down_until": 0.0, "warned": False, "schema_done": set()}
+
+
+def _pg_reachable() -> bool:
+    """Cheap, cached reachability probe (a dropped SSH tunnel / DB restart must not take the app down)."""
+    now = time.time()
+    if now < _fb["down_until"]:
+        return False
+    try:
+        import psycopg2
+        c = psycopg2.connect(database_url(), connect_timeout=int(os.environ.get("DL_DB_CONNECT_TIMEOUT", "3")))
+        c.close()
+        if _fb["warned"]:
+            logging.getLogger("dbconn").warning("Postgres is reachable again; chat store back on Postgres")
+            _fb["warned"] = False
+        return True
+    except Exception as exc:
+        _fb["down_until"] = now + 10
+        if not _fb["warned"]:
+            logging.getLogger("dbconn").warning(
+                "Postgres unreachable (%s) - falling back to the local SQLite chat store until it returns. "
+                "Chats written meanwhile stay in SQLite only.", str(exc).strip().splitlines()[0][:120])
+            _fb["warned"] = True
+        return False
+
+
+def _sqlite_with_schema(path: Any, **kw):
+    import sqlite3
+    conn = sqlite3.connect(str(path), **kw)
+    key = str(path)
+    if key not in _fb["schema_done"]:
+        with _fb_lock:
+            try:
+                import persistence, auth  # noqa: F401  (their DDL strings; imports are cached after first load)
+                conn.executescript(persistence._SCHEMA)
+                conn.executescript(auth._USERS_SCHEMA)
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+                if "user_id" not in cols:
+                    conn.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
+            except Exception as exc:  # never block the fallback on a schema hiccup
+                logging.getLogger("dbconn").warning("SQLite fallback schema init: %s", exc)
+            _fb["schema_done"].add(key)
+    return conn
+
+
 def connect(path: Any, **sqlite_kwargs):
-    """Drop-in for sqlite3.connect(path, ...). See module docstring."""
+    """Drop-in for sqlite3.connect(path, ...). See module docstring.
+    Postgres configured but unreachable -> local SQLite (set DL_DB_STRICT=1 to fail instead)."""
     p = Path(str(path))
     if using_postgres() and p.name == LIVE_DB_NAME:
-        return PGConnection()
+        if os.environ.get("DL_DB_STRICT") == "1" or _pg_reachable():
+            try:
+                return PGConnection()
+            except Exception:
+                if os.environ.get("DL_DB_STRICT") == "1":
+                    raise
+                _fb["down_until"] = time.time() + 10
+        return _sqlite_with_schema(path, **sqlite_kwargs)
     import sqlite3
     return sqlite3.connect(str(path), **sqlite_kwargs)

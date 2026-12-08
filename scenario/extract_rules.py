@@ -399,7 +399,19 @@ def extract(text: str) -> dict:
     last_other: Optional[str] = None
     group_mode = False
 
+    _NUMW = {"two": 2, "three": 3, "four": 4, "2": 2, "3": 3, "4": 4}
     for cl in clauses:
+        # "only the driver had a seat belt": everyone else on board had none
+        if self_a and re.search(r"\bonly (?:the |my \w+ the )?driver (?:had|wore|was wearing)\b[^.]*?\b(?:seat ?belt|belt)", cl, re.I):
+            self_a["roles"] = ["passenger"]
+            b.events.append(_ev(b, self_a["id"], ["SAFETY_NO_SEATBELT_PASSENGER"], cl))
+            nm = re.search(r"\b(two|three|four|[234])\s+(?:friends?|cousins?|colleagues?|people|of us)\b", full, re.I)
+            others = (_NUMW.get(nm.group(1).lower(), 2) - 1) if nm else 0     # "two friends and I": one of them drives
+            if others > 0:
+                oth = b.actor("other passengers", relation="friend", roles=["passenger"],
+                              label="Your other friend" if others == 1 else "Your other friends", count=others)
+                b.events.append(_ev(b, oth["id"], ["SAFETY_NO_SEATBELT_PASSENGER"], cl))
+            continue
         mentions = _find_actor_mentions(cl)
         clause_subject = None
         for pos, key, attrs in mentions:

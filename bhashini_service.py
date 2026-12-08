@@ -145,14 +145,19 @@ def _shield(body: str):
     return _SEC_RE.sub(sub, body), refs
 
 
+_TOK_RE = re.compile(r"z\s*q\s*(\d+)\s*z", re.I)   # the MT may lower-case or space out the placeholder
+
+
 def _unshield(tr: str, refs: List[str]) -> str:
-    missing = []
-    for i, r in enumerate(refs):
-        tok = f"ZQ{i}Z"
-        if tok in tr:
-            tr = tr.replace(tok, r)
-        else:
-            missing.append(r)
+    seen = set()
+    def back(m):
+        i = int(m.group(1))
+        if i < len(refs):
+            seen.add(i)
+            return refs[i]
+        return m.group(0)
+    tr = _TOK_RE.sub(back, tr)
+    missing = [r for i, r in enumerate(refs) if i not in seen]
     return tr + (f" ({'; '.join(missing)})" if missing else "")
 
 
