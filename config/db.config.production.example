@@ -1,0 +1,12 @@
+# ===== PRODUCTION SERVER TEMPLATE (server team) =====
+# 1. cp config/db.config.production.example config/db.config.local     (db.config.local is git-ignored)
+# 2. fill the three CHANGE_ME values. Special characters in the password must be URL-encoded (@ -> %40, : -> %3A, / -> %2F, # -> %23).
+# 3. create the DB once:  bash database/load.sh postgresql://<admin>@<db-host>:5432/postgres '<db password>'
+# Equivalent: export the same KEY=VALUE pairs as environment variables (they take priority over this file).
+
+DL_DATABASE_URL=postgresql://CHANGE_ME_USER:CHANGE_ME_PASSWORD@CHANGE_ME_DB_HOST:5432/drive_legal
+DL_LAW_DB=database/law_graph/drivelegal.db
+DL_GRAPH_JSON=database/law_graph/drivelegal_graph.json
+# Writable folder for the session secret and any local files (must persist across restarts):
+DL_DATA_DIR=/var/lib/drivelegal
+# Other settings (LLM URL/model, translator URL/credentials, JWT_SECRET, SESSION_SECRET) live in .env — see .env.example.
