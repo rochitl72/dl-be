@@ -23,5 +23,5 @@ Dump: `database/dump/schema.sql` (committed). Refresh from a live DB: `DB_URL=..
 - Bhashini/OneMT translator → `DL_TRANSLATOR_URL`, `DL_TRANSLATOR_USER`, `DL_TRANSLATOR_PASSWORD`
 - Secrets: `JWT_SECRET`, `SESSION_SECRET`. Everything is in `.env.example`; real values only in `.env` (never committed).
 
-## Deploy
-`Dockerfile` (uvicorn on 8003) · `deploy/dl-be.service` (systemd template) · `.github/workflows/ci.yml` (compile + tests).
+## CI
+`.github/workflows/ci.yml` compiles and tests on every push. Deployment is handled by the server team.
