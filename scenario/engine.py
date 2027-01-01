@@ -14,6 +14,7 @@ import os
 import re
 from typing import Optional
 
+from . import claims
 from . import extract_rules, planner
 from .compose import compose
 from .reasoner import analyse, signature
@@ -344,6 +345,25 @@ def _add_facts(scn: dict, text: str) -> bool:
     return added
 
 
+def _claim_turn(session: dict, text: str, premise: Optional[str]) -> dict:
+    """Answer a message that denies something: price only what is left, else explain how to contest."""
+    from . import guards
+    guards.place_in_story(session, text)
+    state, city, _ = _ctx(session)
+    try:
+        scn = extract_rules.extract(text)
+        if scn["events"] and analyse(scn, state_code=state, city_code=city):
+            session["scenario_asked"] = []
+            out = _render(session, text, scn, lead=premise or "")
+            if out is not None:
+                return out
+    except Exception:
+        log.exception("claim turn failed")
+    for key in ("violation_code", "violation_category", "fine_card"):
+        session.pop(key, None)
+    return guards._envelope(session, text, claims.dispute_reply(text), "dispute")
+
+
 def maybe_handle(session: dict, text: str) -> Optional[dict]:
     text = (text or "").strip()
     if not text:
@@ -360,6 +380,10 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         if fu:
             return fu
     premise = guards.premise_lead(text)
+
+    # 0b. The user disputes something. Never let the keyword pipeline read a denial as an admission.
+    if claims.denials(text):
+        return _claim_turn(session, text, premise)
 
     # 1. Answer to our own question.
     q = session.get("scenario_q")
@@ -746,6 +770,7 @@ def _start_refinement(session: dict, text: str, rules: dict, rules_answered: boo
                         session["scenario_asked"] = []
                         upd = _render(session, text, scn2, lead="Checked in more detail.")
                     if upd is not None:
+                        claims.mark(upd, text)
                         upd["replace_last"] = True
                         session.setdefault("_updates", []).append(upd)
         except Exception:

@@ -266,6 +266,9 @@ class Reasoner:
         agent = f.get("collision_agent")
         if ok(agent):
             return agent
+        named = self.actors.get(agent)
+        if named and named.get("relation") != "self" and not named.get("is_victim") and agent not in parked:
+            return agent                   # "my friend hit a man": the friend, even if no vehicle is named
         cands = [a["id"] for a in self.actors.values() if ok(a["id"])]
         if len(cands) == 1:
             return cands[0]

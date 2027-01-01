@@ -1980,7 +1980,18 @@ def _translate_and_retry(session: dict, text: str, llm_fn) -> Optional[dict]:
     return out
 
 
-def extract_and_reply(
+def extract_and_reply(session: dict, user_text: str, *, llm_fn=None) -> dict:
+    """One narrate-phase turn. An answer to a contested message is worded as an allegation."""
+    out = _extract_and_reply(session, user_text, llm_fn=llm_fn)
+    try:
+        from scenario import claims
+        claims.mark(out, user_text)
+    except Exception:
+        logging.getLogger("drivelegal.scenario").exception("claim marking failed")
+    return out
+
+
+def _extract_and_reply(
     session: dict,
     user_text: str,
     *,

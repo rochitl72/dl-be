@@ -310,7 +310,8 @@ def extract(text: str) -> dict:
     from violation_resolver import get_violation_resolver
     res = get_violation_resolver()
     b = _Builder()
-    full = text or ""
+    from scenario import claims
+    full = claims.expand(text or "")
     # v3: "my hired driver" / "our chauffeur" are the same person as "my driver"
     full = re.sub(r"\b(hired|personal|private|paid|family|company)\s+(driver|chauffeur)\b", "driver", full, flags=re.I)
     full = re.sub(r"\bchauffeur\b", "driver", full, flags=re.I)
@@ -862,7 +863,7 @@ def extract(text: str) -> dict:
     if os.environ.get("V4_MATCH", "1").strip() not in ("0", "false", "no"):
         from dictionary import match            # v4: the schema dictionary generates and gates offences
         scn = match.apply(scn)
-    return scn
+    return claims.apply(scn)
 
 
 def _example_hits(clause: str) -> List[str]:

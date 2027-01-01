@@ -20,6 +20,7 @@ Anything that fails is dropped; the rules answer stands. `verify_merge` returns
 """
 from __future__ import annotations
 
+from . import claims
 import copy
 import re
 from typing import Dict, List, Optional, Tuple
@@ -218,4 +219,4 @@ def verify_merge(llm: Optional[dict], rules: dict, text: str) -> Tuple[dict, dic
         if bf.get(k) is None and lf.get(k) is not None:
             bf[k] = lf[k]
     base["source"] = "rules+llm" if report["accepted"] else rules.get("source") or "rules"
-    return base, report
+    return claims.apply(base, text), report
