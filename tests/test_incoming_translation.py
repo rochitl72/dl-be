@@ -54,6 +54,11 @@ class Incoming(unittest.TestCase):
         self.assertEqual(res["text"], "Fine: ₹1,000.\nसावधान रहें")
         self.assertEqual(res["lines_kept_in_source"], 1)
 
+    def test_colon_written_as_a_letter_is_restored(self):
+        self.assertEqual(bs._restore_colons("Total: ₹1,000", "कुलः ₹1,000"), "कुल: ₹1,000")
+        self.assertEqual(bs._restore_colons("Total: ₹1,000", "மொத்தம்ஃ ₹1,000"), "மொத்தம்: ₹1,000")
+        self.assertEqual(bs._restore_colons("So pay it", "अतः भुगतान करें"), "अतः भुगतान करें")
+
     def test_hindi_message_reaches_the_rules_in_english(self):
         from fastapi.testclient import TestClient
         import api

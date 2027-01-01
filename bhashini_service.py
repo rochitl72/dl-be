@@ -170,6 +170,15 @@ def _numbers(s: str) -> Counter:
     return Counter("".join(str(unicodedata.digit(c)) for c in n if c != "," and c != ".") for n in _NUM_RE.findall(s))
 
 
+# the translator often writes a colon as the visarga letter ("कुलः", "மொத்தம்ஃ")
+_FAKE_COLON = re.compile("[\u0903\u0983\u0a83\u0b03\u0b83\u0c03\u0c83\u0d03](?=\\s|\\*|$)")
+
+
+def _restore_colons(source: str, tr: str) -> str:
+    missing = source.count(":") - tr.count(":")
+    return _FAKE_COLON.sub(":", tr, count=missing) if missing > 0 else tr
+
+
 def translate_text_checked(
     text: str,
     target_language_code: str,
@@ -215,6 +224,7 @@ def translate_text_checked(
             tr = _unshield(str(doc.get(k, shielded)), refs)
             if body.count("**") != tr.count("**"):          # MT mangled bold markers -> drop them
                 tr = tr.replace("**", "")
+            tr = _restore_colons(body, tr)
             if _numbers(body) - _numbers(tr):   # a wrong amount is worse than an English line
                 log.warning("translation dropped a figure: %r -> %r", body[:120], tr[:120])
                 kept += 1
