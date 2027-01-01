@@ -59,5 +59,25 @@ class Hardening(unittest.TestCase):
         self.assertEqual(self.client.get(f"/api/sessions/{sid}/history", headers=mine).status_code, 404)
 
 
+class ModelFallback(unittest.TestCase):
+    def test_gives_up_quickly_and_backs_off(self):
+        import llm_provider
+        from scenario import translate
+        seen = []
+        def dead(*a, **k):
+            seen.append(k.get("timeout"))
+            raise llm_provider.LLMOfflineError("down")
+        old, old_p = llm_provider.ollama_chat, llm_provider.provider
+        llm_provider.ollama_chat, llm_provider.provider = dead, lambda: "ollama"
+        translate._down_until = 0.0
+        try:
+            assert translate.to_english("helmet nahi pehna tha") is None
+            assert translate.to_english("helmet nahi pehna tha") is None
+        finally:
+            llm_provider.ollama_chat, llm_provider.provider = old, old_p
+            translate._down_until = 0.0
+        assert seen == [8.0], seen
+
+
 if __name__ == "__main__":
     unittest.main()

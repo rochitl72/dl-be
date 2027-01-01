@@ -12,6 +12,8 @@ fixed (cache-friendly) apart from the message itself.
 from __future__ import annotations
 
 import json
+import time
+import os
 import logging
 import re
 from typing import Optional
@@ -49,19 +51,29 @@ def faithful(source: str, english: str) -> bool:
     return 0 < len((english or "").split()) <= limit
 
 
+_down_until = 0.0
+
+
 def to_english(text: str) -> Optional[dict]:
     """{'english': str, 'is_traffic': bool} or None when no LLM is available."""
+    global _down_until
     import llm_provider
+    # The citizen is waiting on this call: give up early, and after a failure do not try again for a while.
+    if time.monotonic() < _down_until:
+        return None
+    wait = float(os.environ.get("TRANSLATE_LLM_TIMEOUT", "8") or 8)
     msgs = [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": text.strip()[:600]}]
     try:
         if llm_provider.provider() == "ollama":
-            raw = llm_provider.ollama_chat(msgs, max_tokens=120, temperature=0.0, purpose="translate", schema=_SCHEMA)
+            raw = llm_provider.ollama_chat(msgs, max_tokens=120, temperature=0.0, purpose="translate", schema=_SCHEMA, timeout=wait)
         else:
             import llm_chatbot
-            raw = llm_chatbot._call_llm(msgs, max_tokens=120, temperature=0.0, json_mode=True, reasoning=False)
+            raw = llm_chatbot._call_llm(msgs, max_tokens=120, temperature=0.0, json_mode=True, reasoning=False, timeout=wait)
         data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
     except Exception as exc:
         log.info("translation unavailable: %s", exc)
+        if isinstance(exc, llm_provider.LLMOfflineError):
+            _down_until = time.monotonic() + 30.0
         return None
     eng = str(data.get("english") or "").strip()
     if not eng or not faithful(text, eng):
