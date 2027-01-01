@@ -37,6 +37,9 @@ CASES = [
     ("fine for no helmet", "what about the person sitting behind", PILLION, "Pillion"),
     ("fine for seat belt", "can I pay it online?", "SAFETY_NO_SEATBELT_DRIVER", "echallan"),
     ("I was not drunk", "what if it was the second time?", None, "Which offence"),
+    ("fine for no helmet", "and for jumping a signal?", RED, "2,000|1,000"),
+    ("I was riding without a helmet", "and for jumping a signal?", RED, "2,000|1,000"),
+    ("I was riding without a helmet", "what about drunk driving", DRUNK, "10,000"),
 ]
 
 

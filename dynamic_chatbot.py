@@ -1962,6 +1962,11 @@ _OTHER_SEAT = (
 _SEAT_Q = re.compile(r"^\W*(?:and|what about|how about|what if)\b[^.]{0,20}?\b(pillion|person (?:sitting )?behind|rider|driver|passenger|back ?seat|rear)\b[^.]{0,12}$", re.I)
 
 
+# "and for jumping a signal?" asks about another fine; it does not say the user did that too
+_ASK_OTHER = re.compile(r"^\W*(?:(?:and\s+)?(?:what|how) about|and for)\b", re.I)
+_ABOUT_SOMEONE = re.compile(r"\b(?:i|i'm|i've|me|my|we|our|he|she|also)\b", re.I)
+
+
 def _current_cards(session: dict) -> List[dict]:
     """The offences the last answer was about (several after a multi-offence story)."""
     last = session.get("last_fine_card")
@@ -1994,6 +1999,14 @@ def _referring_followup(session: dict, text: str, eng) -> Optional[dict]:
         new = resolve_violation_from_text(text, session.get("road_bucket"), seg, eng).get("match")
         if seg and new and new["code"] != cards[0].get("violation_code") and seg != session.get("vehicle_segment"):
             _set_vehicle(session, seg)
+
+    if (cards and _ASK_OTHER.match(text) and not _ABOUT_SOMEONE.search(text) and len(text.split()) <= 10
+            and session.get("conversation_mode") != "incident" and not anaphoric_topics(text)):
+        other = resolve_violation_from_text(text, session.get("road_bucket"),
+                                            session.get("vehicle_segment"), eng).get("match")
+        if other and other["code"] not in {c.get("violation_code") for c in cards}:
+            session.pop("answer_cards", None)
+            return _answer_violation(session, text, other["code"], intent="answer_updated")
 
     if not anaphoric_topics(text) or session.get("conversation_mode") == "incident":
         return None
