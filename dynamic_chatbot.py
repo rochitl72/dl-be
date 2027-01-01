@@ -2062,13 +2062,31 @@ def _translate_and_retry(session: dict, text: str, llm_fn) -> Optional[dict]:
 
 def extract_and_reply(session: dict, user_text: str, *, llm_fn=None) -> dict:
     """One narrate-phase turn. An answer to a contested message is worded as an allegation."""
-    out = _extract_and_reply(session, user_text, llm_fn=llm_fn)
+    heard = None
+    if not session.get("_translating"):
+        from bhashini_service import incoming_to_english
+        heard = incoming_to_english((user_text or "").strip())
+    if heard:
+        user_text = heard["english"]
+        session["_translating"] = True       # already English now: no second translation pass
+    try:
+        out = _extract_and_reply(session, user_text, llm_fn=llm_fn)
+    finally:
+        if heard:
+            session.pop("_translating", None)
     try:
         from scenario import claims
         if not session.pop("_claim_confirmed", False):       # the model read it as an admission
             claims.mark(out, user_text)
     except Exception:
         logging.getLogger("drivelegal.scenario").exception("claim marking failed")
+    if heard and out:
+        lead = f"_I read this as: “{heard['english']}”_ — tell me if I got it wrong.\n\n"
+        for k in ("reply", "question"):
+            if out.get(k):
+                out[k] = lead + out[k]
+                break
+        out["input_language"] = heard["lang"]
     return out
 
 

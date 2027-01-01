@@ -22,6 +22,8 @@ import logging
 import os
 import re
 import threading
+import time
+import unicodedata
 from collections import Counter
 from typing import Dict, List, Tuple
 
@@ -65,7 +67,7 @@ def _get_client() -> httpx.Client:
     return _client
 
 
-def _login() -> None:
+def _login(timeout: float | None = None) -> None:
     """Log in once; the session cookie is kept in the client's cookie jar."""
     global _logged_in
     user = os.environ.get("DL_TRANSLATOR_USER", "")
@@ -74,10 +76,11 @@ def _login() -> None:
         raise TranslatorOfflineError(
             "DL_TRANSLATOR_USER / DL_TRANSLATOR_PASSWORD are not set in the server .env")
     c = _get_client()
+    extra = {"timeout": timeout} if timeout else {}
     try:
-        r = c.post("/api/auth/login", json={"username": user, "password": pw})
+        r = c.post("/api/auth/login", json={"username": user, "password": pw}, **extra)
         if r.status_code == 422:      # some builds key the account by e-mail
-            r = c.post("/api/auth/login", json={"email": user, "password": pw})
+            r = c.post("/api/auth/login", json={"email": user, "password": pw}, **extra)
     except httpx.HTTPError as e:
         raise TranslatorOfflineError(f"translator unreachable: {e}") from e
     if r.status_code != 200:
@@ -85,14 +88,14 @@ def _login() -> None:
     _logged_in = True
 
 
-def _post_json(payload: dict) -> dict:
+def _post_json(payload: dict, timeout: float | None = None) -> dict:
     global _logged_in
     for attempt in (1, 2):
         with _lock:
             if not _logged_in:
-                _login()
+                _login(timeout)
         try:
-            r = _get_client().post("/api/translate/json", json=payload)
+            r = _get_client().post("/api/translate/json", json=payload, **({"timeout": timeout} if timeout else {}))
         except httpx.HTTPError as e:
             raise TranslatorOfflineError(f"translator unreachable: {e}") from e
         if r.status_code == 401 and attempt == 1:
@@ -163,7 +166,8 @@ def _unshield(tr: str, refs: List[str]) -> str:
 
 
 def _numbers(s: str) -> Counter:
-    return Counter(n.replace(",", "") for n in _NUM_RE.findall(s))
+    # "१०००" and "1,000" are the same figure
+    return Counter("".join(str(unicodedata.digit(c)) for c in n if c != "," and c != ".") for n in _NUM_RE.findall(s))
 
 
 def translate_text_checked(
@@ -198,6 +202,7 @@ def translate_text_checked(
         jobs[f"l{i}"] = (i, prefix, body, shielded, refs)
 
     out = list(lines)
+    kept = 0                       # lines left in English because a figure went missing
     keys: List[str] = list(jobs)
     for start in range(0, len(keys), 40):                   # one request per ≤40 lines
         chunk = keys[start:start + 40]
@@ -210,18 +215,62 @@ def translate_text_checked(
             tr = _unshield(str(doc.get(k, shielded)), refs)
             if body.count("**") != tr.count("**"):          # MT mangled bold markers -> drop them
                 tr = tr.replace("**", "")
+            if _numbers(body) - _numbers(tr):   # a wrong amount is worse than an English line
+                log.warning("translation dropped a figure: %r -> %r", body[:120], tr[:120])
+                kept += 1
+                continue
             out[i] = prefix + tr
 
     result = "\n".join(out)
-    preserved = not (_numbers(text) - _numbers(result))
-    if not preserved:
-        log.warning("translation dropped a figure: %r -> %r", text[:120], result[:120])
-    if preserved:
+    if not kept:
         if len(_cache) > _CACHE_MAX:
             _cache.clear()
         _cache[key] = result
-    return {"text": result, "numbers_preserved": preserved}
+    return {"text": result, "numbers_preserved": True, "lines_kept_in_source": kept}
 
 
 def translate_text(text: str, target_language_code: str, source_language_code: str = "en-IN") -> str:
     return translate_text_checked(text, target_language_code, source_language_code)["text"]
+
+
+# ── incoming messages ─────────────────────────────────────────────────────────
+
+# one language per script; Devanagari is read as Hindi (Marathi shares it)
+_SCRIPTS = (("hi", 0x0900, 0x097F), ("bn", 0x0980, 0x09FF), ("pa", 0x0A00, 0x0A7F), ("gu", 0x0A80, 0x0AFF),
+            ("or", 0x0B00, 0x0B7F), ("ta", 0x0B80, 0x0BFF), ("te", 0x0C00, 0x0C7F), ("kn", 0x0C80, 0x0CFF),
+            ("ml", 0x0D00, 0x0D7F))
+_RETRY_AFTER = 30.0
+_down_until = 0.0
+
+
+def script_language(text: str) -> str | None:
+    """Language of a message written mostly in an Indian script, else None."""
+    letters = [c for c in text or "" if unicodedata.category(c)[0] in "LM"]
+    if not letters:
+        return None
+    counts = Counter(iso for c in letters for iso, lo, hi in _SCRIPTS if lo <= ord(c) <= hi)
+    if not counts:
+        return None
+    iso, n = counts.most_common(1)[0]
+    return iso if n * 2 >= len(letters) else None
+
+
+def incoming_to_english(text: str) -> dict | None:
+    """{"english", "lang"} for a message in an Indian script. None when it is not one, the translator is
+    not set up or not answering, or a figure got lost; the caller then reads the original."""
+    global _down_until
+    lang = script_language(text)
+    if not lang or not os.environ.get("DL_TRANSLATOR_USER") or time.monotonic() < _down_until:
+        return None
+    wait = float(os.environ.get("DL_TRANSLATOR_INPUT_TIMEOUT", "8") or 8)
+    try:
+        res = _post_json({"src": lang, "to": "en", "document": {"l0": text[:600]}}, timeout=wait)
+        english = str((res.get("document") or {}).get("l0") or "").strip()
+    except Exception as exc:
+        log.warning("incoming translation unavailable: %s", exc)
+        _down_until = time.monotonic() + _RETRY_AFTER
+        return None
+    if not english or script_language(english) or _numbers(text[:600]) - _numbers(english):
+        log.info("incoming translation rejected: %r", english[:80])
+        return None
+    return {"english": english, "lang": lang}
