@@ -14,7 +14,7 @@ import os
 import re
 from typing import Optional
 
-from . import claims
+from . import claim_model, claims
 from . import extract_rules, planner
 from .compose import compose
 from .reasoner import analyse, signature
@@ -346,13 +346,13 @@ def _add_facts(scn: dict, text: str) -> bool:
     return added
 
 
-def _claim_turn(session: dict, text: str, premise: Optional[str]) -> dict:
+def _claim_turn(session: dict, text: str, premise: Optional[str], refused: list) -> dict:
     """Answer a message that denies something: price only what is left, else explain how to contest."""
     from . import guards
     guards.place_in_story(session, text)
     state, city, _ = _ctx(session)
     try:
-        scn = extract_rules.extract(text)
+        scn = claims.withdraw(extract_rules.extract(text), refused) if refused else extract_rules.extract(text)
         if scn["events"] and analyse(scn, state_code=state, city_code=city):
             session["scenario_asked"] = []
             out = _render(session, text, scn, lead=premise or "")
@@ -362,7 +362,7 @@ def _claim_turn(session: dict, text: str, premise: Optional[str]) -> dict:
         log.exception("claim turn failed")
     for key in ("violation_code", "violation_category", "last_fine_card", "answer_cards"):
         session.pop(key, None)
-    return guards._envelope(session, text, claims.dispute_reply(text), "dispute")
+    return guards._envelope(session, text, claims.dispute_reply(text, refused, {c: claim_model.act_name(c) for c in refused}), "dispute")
 
 
 def maybe_handle(session: dict, text: str) -> Optional[dict]:
@@ -383,8 +383,9 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
     premise = guards.premise_lead(text)
 
     # 0b. The user disputes something. Never let the keyword pipeline read a denial as an admission.
-    if claims.denials(text):
-        return _claim_turn(session, text, premise)
+    refused = claim_model.check(session, text) if use_llm else []
+    if refused or claims.denials(text):
+        return _claim_turn(session, text, premise, refused)
 
     # 1. Answer to our own question.
     q = session.get("scenario_q")

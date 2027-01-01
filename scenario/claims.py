@@ -107,6 +107,19 @@ _THIRD = R(r"^\W*(?:and |but |also )?(?:(?:my|our|the|a|an) )?(?P<who>he|she|the
 _SPLIT = R(r"[.!?;,\n]+|\b(?:but|though|although|yet|because|whereas|however)\b|\band\b(?= (?:i|my|he|she|they|we|the)\b)")
 
 
+# how each act is named to the model ("did it happen?")
+ACT_NAMES = {"drunk": "drunk driving", "drugs": "driving under the influence of drugs", "red_light": "jumping a red light",
+             "speed": "speeding", "phone": "using a phone while driving", "wrong_side": "driving on the wrong side",
+             "parking": "parking illegally", "hit": "leaving the scene after hitting someone",
+             "racing": "racing, stunts or rash driving", "helmet": "not wearing a helmet",
+             "seatbelt": "not wearing a seat belt", "licence": "driving without a licence",
+             "insurance": "driving without insurance"}
+
+
+def family_of(code: str) -> Optional[str]:
+    return next((f for f, (prefixes, _) in FAMILIES.items() if code.startswith(prefixes)), None)
+
+
 def denials(text: str) -> List[Denial]:
     out: List[Denial] = []
     text = text or ""
@@ -177,6 +190,19 @@ def allowed(scn: dict, actor_id: str, code: str) -> bool:
     return not code.startswith(tuple((scn.get("denied") or {}).get(actor_id) or ("\0",)))
 
 
+def withdraw(scn: dict, codes: list) -> dict:
+    """Remove offences the model found the speaker is disputing."""
+    for e in scn.get("events") or []:
+        e["offences"] = [c for c in e["offences"] if c not in codes]
+    scn["events"] = [e for e in scn.get("events") or [] if e["offences"]]
+    denied = scn.setdefault("denied", {})
+    for a in scn.get("actors") or []:
+        denied[a["id"]] = sorted(set(denied.get(a["id"]) or []) | set(codes))
+    if any(family_of(c) == "hit" for c in codes):
+        scn.get("facts", {})["fled"] = None
+    return scn
+
+
 def apply(scn: dict, text: Optional[str] = None) -> dict:
     """Record who denied what and remove those offences from the events."""
     text = text if text is not None else scn.get("text") or ""
@@ -230,6 +256,16 @@ def contested(text: str) -> bool:
     return bool(_ALLEGED.search(text) and _PUSHBACK.search(text))
 
 
+def accused(text: str) -> bool:
+    return bool(_ALLEGED.search(text or "") or _CONTEST.search(text or ""))
+
+
+def doubtful(text: str) -> bool:
+    text = text or ""
+    return bool(_ALLEGED.search(text) or _CONTEST.search(text) or _PUSHBACK.search(text)
+                or re.search(rf"(?<![\w]){_NEG_EN}(?![\w])|{_NEG_AFTER}", text, re.I))
+
+
 def mark(env: dict, text: str) -> dict:
     """Put the caution in front of an answer that names a charge for a contested message."""
     if not env or env.get("intent") == "dispute":
@@ -241,16 +277,18 @@ def mark(env: dict, text: str) -> dict:
     return env
 
 
-def dispute_reply(text: str) -> str:
+def dispute_reply(text: str, codes: Optional[list] = None, names: Optional[dict] = None) -> str:
     """Nothing is left to charge: say so, and say how to contest. No amounts."""
     found = denials(text)
     everything = any(d.clause == "someone else" for d in found)
-    fams = [] if everything else list(dict.fromkeys(d.family for d in found))
+    fams = [] if everything else list(dict.fromkeys(
+        [d.family for d in found] + [f for f in (family_of(c) for c in codes or []) if f]))
     if everything:
         head = ("From what you've described, someone else was driving or riding, so I haven't counted any offence "
                 "against you. If the challan is for your vehicle, the police can ask you, as the owner, who was using it.")
     else:
-        said = " or ".join(FAMILIES[f][1] for f in fams[:3])
+        said = " or ".join([FAMILIES[f][1] for f in fams[:3]]
+                           or [f"commit “{(names or {}).get(c, c)}”" for c in (codes or [])[:3]])
         head = f"You've said you did not {said}, so I haven't counted it against you."
     lines = [head, "", "**If a challan says otherwise, you can contest it**",
              "• Don't pay it first if you dispute it — paying usually closes the case as accepted.",

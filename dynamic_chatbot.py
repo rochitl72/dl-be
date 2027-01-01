@@ -2052,7 +2052,8 @@ def extract_and_reply(session: dict, user_text: str, *, llm_fn=None) -> dict:
     out = _extract_and_reply(session, user_text, llm_fn=llm_fn)
     try:
         from scenario import claims
-        claims.mark(out, user_text)
+        if not session.pop("_claim_confirmed", False):       # the model read it as an admission
+            claims.mark(out, user_text)
     except Exception:
         logging.getLogger("drivelegal.scenario").exception("claim marking failed")
     return out
