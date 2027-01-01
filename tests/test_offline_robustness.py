@@ -45,6 +45,8 @@ class _Base(unittest.TestCase):
     def setUpClass(cls):
         cls.ctx = TestClient(api.app)
         cls.c = cls.ctx.__enter__()
+        tok = cls.c.post("/auth/device", json={"device_id": "c3d4e5f6-a7b8-4901-a234-567890abcdef"}).json()["access_token"]
+        cls.c.headers["Authorization"] = f"Bearer {tok}"
 
     @classmethod
     def tearDownClass(cls):

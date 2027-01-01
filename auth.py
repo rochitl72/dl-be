@@ -236,7 +236,7 @@ def link_session_to_user(session_id: str, user_id: str) -> None:
 
 
 def get_session_owner(session_id: str) -> Optional[str]:
-    """The device user a session belongs to (None = created without a token)."""
+    """The device user a session belongs to (None = no owner: nobody may open it)."""
     conn = _get_conn()
     try:
         row = conn.execute("SELECT user_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
@@ -276,21 +276,6 @@ def get_user_sessions(user_id: str) -> list:
     rows = conn.execute(
         _SESSION_LIST_SQL + "WHERE s.user_id = ? ORDER BY s.updated_at DESC LIMIT 200",
         (user_id,),
-    ).fetchall()
-    conn.close()
-    return _rows_to_session_list(rows)
-
-
-def get_anonymous_sessions() -> list:
-    """Sessions not linked to any device user (legacy / no Bearer token)."""
-    conn = _get_conn()
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
-    if "user_id" not in cols:
-        conn.close()
-        return []
-    rows = conn.execute(
-        _SESSION_LIST_SQL
-        + "WHERE s.user_id IS NULL ORDER BY s.updated_at DESC LIMIT 200",
     ).fetchall()
     conn.close()
     return _rows_to_session_list(rows)

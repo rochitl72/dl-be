@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from api import app  # noqa: E402
 from auth import decode_jwt, upsert_device_user  # noqa: E402
+from persistence import get_chat_store  # noqa: E402
 
 VALID_DEVICE = "a1b2c3d4-e5f6-4789-a012-3456789abcde"
 OTHER_DEVICE = "b2c3d4e5-f6a7-4890-b123-456789abcdef"
@@ -137,14 +138,34 @@ class SessionScoping(unittest.TestCase):
             "/api/sessions/new", json={"mode": "static"},
             headers={"Authorization": f"Bearer {t_a}"},
         ).json()["session_id"]
-        anon_sid = self.client.post(
-            "/api/sessions/new", json={"mode": "static"},
-        ).json()["session_id"]
+        r = self.client.get("/api/sessions")
+        self.assertEqual(r.status_code, 401)
+        self.assertNotIn(user_sid, r.text)
 
-        listed = self.client.get("/api/sessions").json()["sessions"]
-        ids = {x["id"] for x in listed}
-        self.assertIn(anon_sid, ids)
-        self.assertNotIn(user_sid, ids)
+    def test_no_token_cannot_create_a_chat(self):
+        for path, body in (("/api/sessions/new", {"mode": "static"}), ("/api/session/start", None)):
+            self.assertEqual(self.client.post(path, json=body).status_code, 401, path)
+
+    def test_every_chat_route_refuses_strangers(self):
+        """Walks the app's routes, so a new /{session_id} route without a guard fails here."""
+        h_a = {"Authorization": f"Bearer {self._token(VALID_DEVICE)}"}
+        h_b = {"Authorization": f"Bearer {self._token(OTHER_DEVICE)}"}
+        sid = self.client.post("/api/sessions/new", json={"mode": "static"}, headers=h_a).json()["session_id"]
+        ownerless = "0" * 32
+        get_chat_store().create_session(ownerless, mode="static")
+
+        checked = 0
+        for path, ops in app.openapi()["paths"].items():
+            if "{session_id}" not in path:
+                continue
+            for method in ops:
+                for target, headers, want in ((sid, {}, 401), (sid, h_b, 404), (ownerless, h_a, 404)):
+                    r = self.client.request(method, path.replace("{session_id}", target), headers=headers, json={})
+                    # 422 = the body was rejected first, which also reveals nothing about the chat
+                    self.assertIn(r.status_code, (want, 422), f"{method} {path} as {headers and 'other' or 'nobody'}")
+                    checked += 1
+        self.assertGreater(checked, 50)
+        self.assertEqual(self.client.get(f"/api/sessions/{sid}/history", headers=h_a).status_code, 200)
 
 
 class AuthWithDialogFlow(unittest.TestCase):

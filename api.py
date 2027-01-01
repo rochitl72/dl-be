@@ -81,8 +81,8 @@ from auth            import (
     get_current_user,
     link_session_to_user,
     get_user_sessions,
-    get_anonymous_sessions,
     get_session_owner,
+    require_user,
 )
 from patch_engine        import get_update_status, get_all_patches
 from bhashini_service    import (
@@ -463,11 +463,10 @@ import collections as _collections
 import time as _time
 
 
-def _authorize_session(session_id: str, current_user: Optional[dict] = Depends(get_current_user)) -> None:
-    """A session created by a device user can only be used with that user's token.
-    Sessions created without a token stay capability URLs (unguessable 128-bit ids)."""
-    owner = get_session_owner(session_id)
-    if owner and (not current_user or current_user.get("id") != owner):
+def _authorize_session(session_id: str, current_user: dict = Depends(require_user)) -> None:
+    """A chat can be used only with the token of the device that created it.
+    No token: 401. Someone else's chat, or one with no owner: 404, so ids can't be probed."""
+    if get_session_owner(session_id) != current_user["id"]:
         raise HTTPException(status_code=404, detail=f"Unknown session_id: {session_id}")
 
 
@@ -487,12 +486,13 @@ def _rate_limit(request: _Request, current_user: Optional[dict] = Depends(get_cu
 
 
 @app.post("/api/session/start")
-def session_start():
+def session_start(current_user: dict = Depends(require_user)):
     """Legacy entry point — defaults to static mode and registers the session
     in SQLite immediately."""
     s = get_session_store().create(mode="static")
     get_chat_store().create_session(s["session_id"], mode="static", title="New chat",
                                     summary=session_state(s))
+    link_session_to_user(s["session_id"], current_user["id"])
     return {
         "session_id":      s["session_id"],
         "default_state":   DEFAULT_STATE_CODE,
@@ -502,13 +502,11 @@ def session_start():
 
 
 @app.post("/api/sessions/new")
-def sessions_new(body: NewSessionBody, current_user: Optional[dict] = Depends(get_current_user)):
+def sessions_new(body: NewSessionBody, current_user: dict = Depends(require_user)):
     s = get_session_store().create(mode=body.mode)
     get_chat_store().create_session(s["session_id"], mode=body.mode, title="New chat",
                                     summary=session_state(s))
-    # If the user is authenticated, link this session to their account
-    if current_user:
-        link_session_to_user(s["session_id"], current_user["id"])
+    link_session_to_user(s["session_id"], current_user["id"])
     return {
         "session_id":      s["session_id"],
         "mode":            body.mode,
@@ -518,12 +516,8 @@ def sessions_new(body: NewSessionBody, current_user: Optional[dict] = Depends(ge
 
 
 @app.get("/api/sessions")
-def sessions_list(current_user: Optional[dict] = Depends(get_current_user)):
-    # Authenticated → device-scoped; otherwise only unlinked (anonymous) sessions
-    if current_user:
-        rows = get_user_sessions(current_user["id"])
-    else:
-        rows = get_anonymous_sessions()
+def sessions_list(current_user: dict = Depends(require_user)):
+    rows = get_user_sessions(current_user["id"])
     out = []
     for r in rows:
         out.append({

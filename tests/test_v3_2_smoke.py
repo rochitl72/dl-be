@@ -78,11 +78,18 @@ def _ensure_callbacks_wired() -> None:
 # ─── Tests ──────────────────────────────────────────────────────────────────
 
 
+def _signed_in_client() -> TestClient:
+    client = TestClient(app)
+    tok = client.post("/auth/device", json={"device_id": "d4e5f6a7-b8c9-4012-a345-67890abcdef0"}).json()["access_token"]
+    client.headers["Authorization"] = f"Bearer {tok}"
+    return client
+
+
 class StaticChipFlow(unittest.TestCase):
     """Plain calculator-mode flow — chip after chip until we hit `answer`."""
 
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = _signed_in_client()
         _ensure_callbacks_wired()
 
     def test_chip_walk_yields_answer(self):
@@ -124,7 +131,7 @@ class DynamicNarrateFlow(unittest.TestCase):
     """Dynamic-mode bootstrap → narrate welcome → patched LLM turn."""
 
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = _signed_in_client()
         _ensure_callbacks_wired()
 
     def test_bootstrap_then_patched_narrate_turn(self):
