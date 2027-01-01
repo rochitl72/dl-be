@@ -57,7 +57,12 @@ if _ENV_FILE.exists():
                 os.environ[_k] = _v
 
 from fastapi import FastAPI, HTTPException, Query
+import collections as _collections
+import time as _time
+
+from fastapi import Request as _Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -126,7 +131,13 @@ def _cloud_status_checker() -> None:
             log.warning("Cloud status check error: %s", exc)
         time.sleep(_CLOUD_CHECK_INTERVAL)
 
+# API docs list every route; turn them on only where that is wanted.
+_DOCS = os.getenv("DL_ENABLE_DOCS", "0") == "1"
+
 app = FastAPI(
+    docs_url="/docs" if _DOCS else None,
+    redoc_url="/redoc" if _DOCS else None,
+    openapi_url="/openapi.json" if _DOCS else None,
     title="DriveLegal — Slot-Filling Road Law Assistant",
     version="3.1.0",
     description="Offline Indian traffic-law chatbot — slot calculator + conversational chatbot.",
@@ -147,6 +158,32 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Request size and per-address limits for everything that writes. The address is the
+# proxy's when one sits in front, so the ceiling is generous; turns have their own limit.
+_MAX_BODY = int(os.getenv("DL_MAX_BODY_BYTES", str(64 * 1024)))
+_IP_LIMIT = int(os.getenv("DL_IP_RATE_LIMIT", "0")) or max(600, int(os.getenv("TURN_RATE_LIMIT", "40")))
+_IP_HITS: dict = _collections.defaultdict(_collections.deque)
+
+
+@app.middleware("http")
+async def _guard_writes(request: _Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        length = request.headers.get("content-length")
+        if length is None and "chunked" in request.headers.get("transfer-encoding", "").lower():
+            return JSONResponse({"detail": "Content-Length required"}, status_code=411)
+        if length is not None and (not length.isdigit() or int(length) > _MAX_BODY):
+            return JSONResponse({"detail": "Request too large"}, status_code=413)
+        key = request.client.host if request.client else "anon"
+        now = _time.time()
+        q = _IP_HITS[key]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= _IP_LIMIT:
+            return JSONResponse({"detail": "Too many requests — wait a moment and try again."}, status_code=429)
+        q.append(now)
+    return await call_next(request)
+
 
 # Mount auth routes
 app.include_router(auth_router)
@@ -458,9 +495,6 @@ def health():
 
 
 # ── Access control + rate limit (audit: any session was readable without its owner) ──
-from fastapi import Request as _Request
-import collections as _collections
-import time as _time
 
 
 def _authorize_session(session_id: str, current_user: dict = Depends(require_user)) -> None:
@@ -886,9 +920,9 @@ def update_patches():
 # the in-house Bhashini service. If it is down the app answers in English.
 
 class TranslateBody(BaseModel):
-    text:            str
-    target_language: str            # BCP-47 e.g. "hi-IN"
-    source_language: str = "en-IN"
+    text:            str = Field(..., min_length=1, max_length=6000)
+    target_language: str = Field(..., max_length=12)        # BCP-47 e.g. "hi-IN"
+    source_language: str = Field(default="en-IN", max_length=12)
     mode:            str = ""       # accepted from older clients, ignored
 
 
@@ -900,7 +934,8 @@ async def translate_route(body: TranslateBody):
     except UnsupportedLanguageError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except TranslatorOfflineError as e:
-        raise HTTPException(status_code=503, detail=f"Translation service unavailable: {e}")
+        log.warning("translation failed: %s", e)        # the detail names internal hosts
+        raise HTTPException(status_code=503, detail="Translation service unavailable")
     return {"translated": res["text"], "target_language": body.target_language,
             "engine": "bhashini-onemt", "numbers_preserved": res["numbers_preserved"]}
 
@@ -934,4 +969,4 @@ if _FRONTEND.exists():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("api:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("api:app", host="0.0.0.0", port=8000)
