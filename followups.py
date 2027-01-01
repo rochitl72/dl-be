@@ -20,10 +20,12 @@ from graph_engine import get_graph_engine
 
 # Each topic: (key, pattern). Order matters only for the reply layout.
 _TOPICS = [
-    ("compoundable", re.compile(r"\b(compound\w*|pay\s+(it\s+)?on\s+the\s+spot|spot\s+fine|settle|court)\b", re.I)),
+    ("compoundable", re.compile(r"\b(compound\w*|(?:pay|paid)\s+(?:it\s+|this\s+|that\s+)?on\s+the\s+spot|spot\s+fine|settle|court)\b", re.I)),
     ("jail",         re.compile(r"\b(jail|prison|imprison\w*|arrest\w*|custody|lock(ed)?\s+up)\b", re.I)),
-    ("repeat",       re.compile(r"\b(repeat\w*|second\s+time|third\s+time|next\s+time|subsequent|"
-                                r"(caught|fined|stopped|do\s+it|happens?|did\s+it)\s+again)\b", re.I)),
+    ("repeat",       re.compile(r"\b(repeat\w*|(?:second|2nd|third|3rd|next)\s+time|subsequent|"
+                                r"(?:second|2nd|third|3rd)\s+offen[cs]e|(?:the\s+)?(?:second|2nd)\s*\??$|"
+                                r"(?:dusri|doosri|agli)\s+(?:baar|bar|dafa)|(?:rendavathu|irandavathu)|"
+                                r"(caught|fined|stopped|do\s+it|happens?|did\s+it)\s+(?:again|twice))\b", re.I)),
     ("licence",      re.compile(r"\b(licen[cs]e|dl|suspend\w*|cancel\w*|disqualif\w*|points?)\b", re.I)),
     ("bail",         re.compile(r"\b(bail|bailable|non[-\s]?bailable|get\s+out\s+of\s+(jail|custody))\b", re.I)),
     ("section",      re.compile(r"\b(section|sec\.?|which\s+law|what\s+law|mv\s*act|legal\s+basis)\b", re.I)),
@@ -36,6 +38,27 @@ _TOPICS = [
 # Follow-ups are short and refer back ("it", "this", "that") or are bare
 # questions. Long messages with new content are new stories, not follow-ups.
 _MAX_FOLLOWUP_WORDS = 14
+
+
+# A follow-up that only makes sense against the previous answer: "and the second time?",
+# "can it be paid on the spot?". Precise on purpose — it runs before offence matching.
+_ANAPHORIC_TOPICS = {"compoundable", "jail", "repeat", "licence", "bail", "section", "pay"}
+_OPENER = re.compile(r"^\W*(and|so|but|also|ok(ay)?|then|what if|what about|how about|will|would|can|could|is|does|do|which|what|"
+                     r"if|second|2nd|third|repeat|dusri|doosri|jail)\b", re.I)
+_REFERS = re.compile(r"\b(it|this|that)\b", re.I)
+_NOT_ANAPHORIC = re.compile(r"\b(?:don'?t|do not|never|not|can'?t|cannot)\s+pay\b|\bi (?:was|got|drove|rode|had|am)\b(?! caught)|"
+                            r"\bmy (?:friend|brother|sister|father|mother|son|daughter|wife|husband)\b", re.I)
+
+
+def anaphoric_topics(text: str) -> List[str]:
+    t = (text or "").strip()
+    if not t or len(t.split()) > 12 or _NOT_ANAPHORIC.search(t):
+        return []
+    topics = [k for k in detect_followup_topics(t) if k in _ANAPHORIC_TOPICS]
+    # Hinglish / Tanglish repeat questions carry the marker in the middle
+    if topics and (_OPENER.match(t) or _REFERS.search(t) or "repeat" in topics):
+        return topics
+    return []
 
 
 def _rs(v: Optional[int]) -> str:

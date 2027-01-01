@@ -324,7 +324,8 @@ def adjust_for_vehicle(vcode: str, segment: Optional[str], story: str = "") -> s
 _NEG_BEFORE_LICENCE = re.compile(r"\b(without|no|expired|fake|forgot|lost|don'?t\s+have|didn'?t\s+have|never\s+had)\s+(a\s+|my\s+|the\s+|driving\s+)*$", re.I)
 _FOLLOWUP_TERMS = re.compile(
     r"\b(suspend\w*|cancel\w*|disqualif\w*|jail|prison|imprison\w*|arrest\w*|court|compound\w*|repeat\w*|"
-    r"section|contest|appeal|pay|paid|receipt|points?)\b", re.I)
+    r"section|contest|appeal|pay|paid|receipt|points?|spot|(?:second|2nd|third|3rd|next|first)\s+(?:time|offen[cs]e)|"
+    r"(?:second|2nd)(?=\s*\?|\s*$)|do it again|again|twice)\b", re.I)
 
 
 def mask_followup_terms(text: str) -> str:

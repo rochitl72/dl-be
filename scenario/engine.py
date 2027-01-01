@@ -149,6 +149,7 @@ def _render(session: dict, text: str, scn: dict, *, lead: str = "", intent: str 
     if uniq:
         session["violation_code"] = uniq[0]["violation_code"]
         session["last_fine_card"] = uniq[0]
+        session["answer_cards"] = list(uniq)
         session["card_history"] = (session.get("card_history") or []) + uniq[1:]
     session.setdefault("messages", []).append({"role": "user", "content": text})
     session["messages"].append({"role": "assistant", "content": reply})
@@ -359,7 +360,7 @@ def _claim_turn(session: dict, text: str, premise: Optional[str]) -> dict:
                 return out
     except Exception:
         log.exception("claim turn failed")
-    for key in ("violation_code", "violation_category", "fine_card"):
+    for key in ("violation_code", "violation_category", "last_fine_card", "answer_cards"):
         session.pop(key, None)
     return guards._envelope(session, text, claims.dispute_reply(text), "dispute")
 

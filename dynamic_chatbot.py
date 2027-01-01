@@ -1952,6 +1952,73 @@ def _maybe_followup(session: dict, text: str, eng=None, *, new_match=None) -> Op
 
 
 
+# rider ↔ pillion, driver ↔ passenger: "and for the pillion?"
+_OTHER_SEAT = (
+    (r"pillion|person (?:sitting )?behind", "SAFETY_NO_HELMET_RIDER", "SAFETY_NO_HELMET_PILLION"),
+    (r"rider|driver", "SAFETY_NO_HELMET_PILLION", "SAFETY_NO_HELMET_RIDER"),
+    (r"passenger|back ?seat|rear", "SAFETY_NO_SEATBELT_DRIVER", "SAFETY_NO_SEATBELT_PASSENGER"),
+    (r"driver", "SAFETY_NO_SEATBELT_PASSENGER", "SAFETY_NO_SEATBELT_DRIVER"),
+)
+_SEAT_Q = re.compile(r"^\W*(?:and|what about|how about|what if)\b[^.]{0,20}?\b(pillion|person (?:sitting )?behind|rider|driver|passenger|back ?seat|rear)\b[^.]{0,12}$", re.I)
+
+
+def _current_cards(session: dict) -> List[dict]:
+    """The offences the last answer was about (several after a multi-offence story)."""
+    last = session.get("last_fine_card")
+    if not last:
+        # we know the offence and are only waiting for the vehicle
+        code = session.get("violation_code")
+        card = code and get_graph_engine().quick_fine(code, session.get("state_code"), session.get("city_code"),
+                                                      session.get("vehicle_fine_class"))
+        return [card] if card else []
+    group = session.get("answer_cards") or []
+    if group and group[0].get("violation_code") == last.get("violation_code"):
+        return group[:4]
+    return [last]
+
+
+def _referring_followup(session: dict, text: str, eng) -> Optional[dict]:
+    """"What if it was the second time?" is about the last answer, never a new offence."""
+    import nlu
+    from followups import anaphoric_topics, followup_reply
+
+    cards = _current_cards(session)
+    seat = _SEAT_Q.match(text)
+    if seat and cards:
+        for words, have, want in _OTHER_SEAT:
+            if re.fullmatch(words, seat.group(1), re.I) and cards[0].get("violation_code") == have:
+                return _answer_violation(session, text, want, intent="answer_updated")
+    # "and in a car without seatbelt?" — a new offence on a newly named vehicle: drop the remembered one
+    if cards and re.match(r"\W*(?:and|what about|how about)\b", text, re.I) and len(text.split()) <= 12:
+        seg = eng.detect_vehicle_segment(text)
+        new = resolve_violation_from_text(text, session.get("road_bucket"), seg, eng).get("match")
+        if seg and new and new["code"] != cards[0].get("violation_code") and seg != session.get("vehicle_segment"):
+            _set_vehicle(session, seg)
+
+    if not anaphoric_topics(text) or session.get("conversation_mode") == "incident":
+        return None
+    masked = nlu.mask_followup_terms(text)
+    named = resolve_violation_from_text(masked, session.get("road_bucket"),
+                                        session.get("vehicle_segment"), eng).get("match")
+    named = named or _history_reference(session, text)
+    if named and named["code"] not in {c.get("violation_code") for c in cards}:
+        return None                       # it names another offence: the usual pipeline handles that
+    if not cards:
+        return _reply_turn(session, text, "Which offence do you mean? Tell me what it was (for example "
+                                          "\"no helmet\" or \"jumped a signal\") and I'll answer that.")
+    if named:
+        cards = [c for c in cards if c.get("violation_code") == named["code"]]
+    replies = [r for r in (followup_reply(text, c) for c in cards) if r]
+    if not replies:
+        return None
+    session["pending_slot"] = None
+    out = _reply_turn(session, text, "\n\n".join(replies), fine_card=cards[0],
+                      detail_table=_build_detail_table(cards[0]))
+    if len(cards) > 1:
+        out["fine_cards"] = cards
+    return out
+
+
 def _translate_and_retry(session: dict, text: str, llm_fn) -> Optional[dict]:
     if session.get("_force_rules") or session.get("_translating") or not text:
         return None
@@ -2026,6 +2093,11 @@ def _extract_and_reply(
             {"role": "assistant", "content": guard["reply"]}
         )
         return guard
+
+    # ── Follow-up about the last answer (before offence matching) ─────────────
+    referred = _referring_followup(session, text, eng) if text else None
+    if referred is not None:
+        return referred
 
     # ── Out-of-scope / greeting gate (pre-LLM) ────────────────────────────────
     scoped = scope_response(text)
