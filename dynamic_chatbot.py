@@ -2080,6 +2080,12 @@ def extract_and_reply(session: dict, user_text: str, *, llm_fn=None) -> dict:
             claims.mark(out, user_text)
     except Exception:
         logging.getLogger("drivelegal.scenario").exception("claim marking failed")
+    try:
+        from scenario import unverified
+        if out:
+            unverified.note(out, session)
+    except Exception:
+        logging.getLogger("drivelegal.scenario").exception("unverified label failed")
     if heard and out:
         lead = f"_I read this as: “{heard['english']}”_ — tell me if I got it wrong.\n\n"
         for k in ("reply", "question"):
