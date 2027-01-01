@@ -60,7 +60,7 @@ def run(client, cases, ai):
 with TestClient(api.app) as c:
     tok = c.post("/auth/device", json={"device_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"}).json()["access_token"]
     c.headers["Authorization"] = f"Bearer {tok}"
-    for name, cases in (("tuning", claims_cases.CASES), ("seen", claims_unseen.SEEN), ("unseen", claims_unseen.UNSEEN)):
+    for name, cases in (("tuning", claims_cases.CASES), ("seen", claims_unseen.SEEN), ("unseen", claims_unseen.UNSEEN), ("fresh", claims_unseen.FRESH)):
         for ai in (False, True):
             TIMES.clear()
             ok, wrong, missing, lines = run(c, cases, ai)

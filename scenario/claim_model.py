@@ -24,6 +24,8 @@ status:
  asked  = the speaker only asks about the rule, fine or law; nobody is said to have done it
 who did it or is accused of it: self, other, nobody.
 Being fined, caught or booked is NOT a denial unless the speaker also says or shows that it is wrong.
+Use "denied" whenever the speaker gives any fact that would make the accusation false, even without saying "no" or "wrong":
+the real reading was below the limit, they were somewhere else, they had the document, the item was being worn.
 Reply with JSON only.
 
 Examples:
@@ -40,7 +42,13 @@ Message: Yes I was on a call but I never crossed any red. Acts: 1. using a phone
 Message: gaadi khadi thi, phir bhi speed ka challan aaya. Acts: 1. speeding
 {"claims":[{"n":1,"status":"denied","who":"self"}]}
 Message: Overloading penalty for a lorry in Punjab. Acts: 1. overloading
-{"claims":[{"n":1,"status":"asked","who":"nobody"}]}"""
+{"claims":[{"n":1,"status":"asked","who":"nobody"}]}
+Message: Challan says 90 but I never go above 50 on that stretch. Acts: 1. speeding
+{"claims":[{"n":1,"status":"denied","who":"self"}]}
+Message: Fined for no PUC paper and it was sitting in my glovebox. Acts: 1. driving without a pollution certificate
+{"claims":[{"n":1,"status":"denied","who":"self"}]}
+Message: Seat strap on, cop still wrote me up. Acts: 1. not wearing a seat belt
+{"claims":[{"n":1,"status":"denied","who":"self"}]}"""
 
 _SCHEMA = {"type": "object", "required": ["claims"], "properties": {"claims": {"type": "array", "items": {
     "type": "object", "required": ["n", "status", "who"], "properties": {
@@ -68,6 +76,8 @@ def worth_asking(text: str) -> bool:
     """Only when something in the message could turn an account into a dispute."""
     if len((text or "").split()) < 4:
         return False
+    if claims.denials(text):              # the phrase rules already read what is denied; leave the rest to them
+        return False
     if _ASKING.match(text) and not re.search(r"\b(?:fined|booked|charged|challan|ticket|wrong|fake)\b", text, re.I):
         return False
     return claims.doubtful(text)
@@ -94,7 +104,7 @@ def label(text: str, codes: List[str]) -> Optional[Dict[str, dict]]:
         raw = llm_provider.ollama_chat(
             [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": f"Message: {text[:600]} Acts: {acts}"}],
             max_tokens=40 + 30 * len(codes), temperature=0, schema=_SCHEMA, purpose="extract",
-            timeout=float(os.environ.get("CLAIM_TIMEOUT", "6") or 6))
+            timeout=float(os.environ.get("CLAIM_TIMEOUT", "8") or 8))
         rows = json.loads(raw)["claims"]
         return {codes[r["n"] - 1]: {"status": r["status"], "who": r["who"]}
                 for r in rows if isinstance(r.get("n"), int) and 1 <= r["n"] <= len(codes)}

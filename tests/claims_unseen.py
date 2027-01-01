@@ -74,3 +74,25 @@ UNSEEN = [
  ("Never bothered with a licence and now the police have my bike", {}, {"you": [DL]}),
  ("I went the wrong way down a one way street and got caught", {}, {"you": []}),
 ]
+
+# written before the second prompt was first scored
+FRESH = [
+ ("Traffic police say I was drunk, but the breath analyser showed zero", no(DRUNK), {}),
+ ("A notice says I ran the light at Anna Salai, but I was at my office all day", no(RED), {}),
+ ("Camera ticket for 72 in a 60 zone, my GPS log never crossed 55", no(SPEED), {}),
+ ("I had the helmet on my head with the strap fastened, still got a challan for it", no(HELMET), {}),
+ ("The constable claims I was texting, my phone was switched off inside my bag", no(PHONE), {}),
+ ("There was no sign or marking anywhere and they towed me saying illegal parking", no(PARK), {}),
+ ("My licence is valid till 2031 and they wrote that I was driving without one", no(DL), {}),
+ ("They are saying I fled, actually I drove the injured boy to the hospital myself", no(HIT), {}),
+ ("belt pottirundhen, aana seat belt podala nu fine pottanga", no(BELT), {}),
+ ("maine daaru nahi pi thi phir bhi police ne drink and drive laga diya", no(DRUNK), {}),
+ ("I had three beers and drove home and they caught me at the checkpost", {}, {"you": [DRUNK]}),
+ ("Got a ticket because I was not wearing my seat belt, fair enough", {}, {"you": [BELT]}),
+ ("My insurance lapsed in March and I never got around to it, cop noticed today", {}, {"you": [INS]}),
+ ("I was doing 95 on the city road and the speed camera flashed", {}, {"you": [SPEED]}),
+ ("No helmet that day, I admit it, they clicked a photo", {}, {"you": [HELMET]}),
+ ("Didn't stop at the red because I was late and now there is a challan", {}, {"you": [RED]}),
+ ("I parked in the no parking area, not going to lie, and got a ticket", {}, {"you": [PARK]}),
+ ("I can't believe I forgot my licence at home and got caught", {}, {"you": []}),
+]
