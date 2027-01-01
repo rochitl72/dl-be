@@ -107,8 +107,8 @@ def followup_reply(text: str, card: Optional[dict]) -> Optional[str]:
                 "✅ Yes — it's **compoundable**: you can pay it on the spot or online "
                 "via e-challan without going to court."
                 if card.get("compoundable") else
-                "❌ No — it's **not compoundable**. The challan goes to court and "
-                "you'll need to appear (or pay through the virtual court)."
+                "❌ No — it's **not compoundable**: the Motor Vehicles Act doesn't allow a spot "
+                "settlement. Check the challan for how it will be dealt with."
             )
         elif t == "jail":
             imp = card.get("imprisonment")

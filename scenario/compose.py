@@ -27,6 +27,8 @@ _COND_PLAIN = {
 def _rupees(n: Optional[int]) -> str:
     if n is None:
         return "—"
+    if n == 0:
+        return "a warning (no fine)"
     s = str(int(n))
     if len(s) > 3:
         head, tail = s[:-3], s[-3:]
@@ -81,7 +83,7 @@ def _finding_line(f: dict, repeat: bool = False) -> str:
     amount = _rupees(f.get("fine_first"))
     each = " each" if f.get("count", 1) > 1 else ""
     parts = [f"**{name}**" + (f" ({sec})" if sec else "")]
-    money = f"**{amount}**{each} first offence" if f.get("fine_first") else "fine set by the court"
+    money = f"**{amount}**{each} first offence" if f.get("fine_first") is not None else "fine set by the court"
     if f.get("fine_repeat") and f.get("fine_repeat") != f.get("fine_first"):
         if repeat:
             money = f"**{_rupees(f['fine_repeat'])}**{each} repeat offence (first offence: {amount})"
@@ -91,7 +93,7 @@ def _finding_line(f: dict, repeat: bool = False) -> str:
     if f.get("imprisonment"):
         parts.append(f"jail: {f['imprisonment']}")
     if f.get("compoundable") is False:
-        parts.append("not compoundable — goes to court")
+        parts.append("not compoundable (no spot fine)")
     line = "• " + " — ".join(parts[:1]) + ": " + "; ".join(parts[1:])
     tags = []
     if f.get("deemed"):
@@ -100,7 +102,11 @@ def _finding_line(f: dict, repeat: bool = False) -> str:
         tags.append("may apply")
     if tags:
         line += f" ({', '.join(tags)})"
-    return line + "."
+    line += "."
+    note = f.get("amount_note") or ""
+    if note.startswith(("Since 15 Aug 2026", "s.194C", "s.184")):
+        line += f" _{note}_"
+    return line
 
 
 def compose(result: dict, *, city_name: Optional[str], question: Optional[dict],
@@ -186,7 +192,7 @@ def compose(result: dict, *, city_name: Optional[str], question: Optional[dict],
             target = actors.get(f["actor"])
             doer = actors.get(f.get("doer"))
             cond_txt = ", ".join(_COND_PLAIN.get(m, m).format(who=who(doer)) for m in f.get("missing", [])) or "depending on details"
-            amt = f" — {_rupees(f['fine_first'])}" if f.get("fine_first") else ""
+            amt = f" — {_rupees(f['fine_first'])}" if f.get("fine_first") is not None else ""
             lines.append(f"• {f['name']} for {who(target)}{amt}, {cond_txt}.")
 
     notes = [n for n in (facts.get("notes") or []) if n]

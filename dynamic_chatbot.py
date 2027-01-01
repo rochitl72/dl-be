@@ -546,13 +546,13 @@ def _handle_fine_query(
             "I couldn't find a specific fine for that combination. "
             "Could you describe the violation a bit differently?"
         )
-    first  = f"₹{card['fine_first']:,}"  if card.get("fine_first")  else "varies"
+    first  = _first_text(card)
     name   = card.get("violation_name", "this violation")
     sec    = f" (MV Act §{card['mv_section']})" if card.get("mv_section") else ""
     src    = card.get("fine_source", "central")
     reply  = (
         f"For **{name}**{sec}, the first-offence fine here is **{first}**. "
-        f"Source: {src} schedule. Drive safe — most of these are avoidable "
+        f"{_note_text(card)}Source: {src} schedule. Drive safe — most of these are avoidable "
         "with small habits."
     )
     return {
@@ -1155,15 +1155,27 @@ def _build_explanation(
     }
 
 
+def _first_text(card: dict) -> str:
+    amount = card.get("fine_first")
+    if amount is None:
+        return "varies"
+    return f"₹{amount:,}" if amount else "a warning (no fine)"
+
+
+def _note_text(card: dict) -> str:
+    note = card.get("amount_note") or ""
+    return f"{note} " if note.startswith(("Since 15 Aug 2026", "s.194C", "s.184")) else ""
+
+
 def _template_narrate_reply(session: dict, fine_card: dict) -> str:
     """Short constable reply when all slots are filled without LLM."""
-    first = f"₹{fine_card['fine_first']:,}" if fine_card.get("fine_first") else "varies"
+    first = _first_text(fine_card)
     name  = fine_card.get("violation_name", "this violation")
     sec   = f" (MV Act §{fine_card['mv_section']})" if fine_card.get("mv_section") else ""
     loc   = session.get("city_name") or session.get("state_code") or "your area"
     return (
         f"Based on what you told me, **{name}**{sec} in {loc} carries a "
-        f"first-offence fine of **{first}**. Drive safe — small habits prevent "
+        f"first-offence fine of **{first}**. {_note_text(fine_card)}Drive safe — small habits prevent "
         "most of these."
     )
 
@@ -1619,12 +1631,13 @@ def _build_detail_table(fine_card: dict) -> List[dict]:
     _row("Violation",        fine_card.get("violation_name"))
     if fine_card.get("mv_section"):
         _row("MV Act Section", f"§{fine_card['mv_section']}")
-    if fine_card.get("fine_first"):
-        _row("Fine (1st offence)", f"₹{int(fine_card['fine_first']):,}")
+    if fine_card.get("fine_first") is not None:
+        _row("Fine (1st offence)", _first_text(fine_card))
     if fine_card.get("fine_repeat"):
         _row("Fine (repeat)",      f"₹{int(fine_card['fine_repeat']):,}")
-    _row("Compoundable", "Yes" if fine_card.get("compoundable") else "No — court required")
+    _row("Compoundable", "Yes" if fine_card.get("compoundable") else "No — no spot settlement")
     _row("Imprisonment",     fine_card.get("imprisonment") or "None")
+    _row("Note",             fine_card.get("amount_note"))
     _row("DL consequence",   fine_card.get("licence_consequence"))
     _row("What to do",       fine_card.get("what_to_do_next"))
     _row("Tip",              fine_card.get("tips_to_avoid"))
@@ -1856,7 +1869,7 @@ def _pre_route(session: dict, text: str, eng, *, calculator: bool = False) -> Op
             cards.append(c)
             total += c.get("fine_first") or 0
             sec = f" (MV Act §{c['mv_section']})" if c.get("mv_section") else ""
-            comp = "compoundable" if c.get("compoundable") else "**not compoundable** — goes to court"
+            comp = "compoundable" if c.get("compoundable") else "**not compoundable** (no spot fine)"
             parts.append(f"• **{c['violation_name']}**{sec}: **{nlu._fmt(c.get('fine_first'))}** "
                          f"first offence — {comp}.")
         if len(cards) >= 2:

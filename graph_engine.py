@@ -510,16 +510,28 @@ class GraphEngine:
             return None
 
         src, node = levels[0]
+        vio = self.get_violation(violation_code) or {}
+        central = next((n_ for s_, n_ in levels if s_ == "central"), None)
         # v3 provenance precedence: an unverified local amount does not outrank a figure
         # the audit verified (or corrected) against the Act. The local figure is kept
         # as a note so the user still sees it.
         local_note = None
         switched = False
-        if node.get("verify_status") == "unverified":
+        # A State's compounding amount only exists where s.200 lets the offence be
+        # compounded. Otherwise the Act's figure applies, whatever a local row says.
+        if (src != "central" and central is not None and vio.get("compoundable") is False
+                and central.get("verify_status") in ("verified", "corrected")):
+            amt, act = node.get("first_offence"), central.get("first_offence")
+            if amt and amt != act:
+                place = {"city": "The city's", "state": "The state's"}.get(src, "A local")
+                local_note = (f"{place} spot-fine schedule lists ₹{amt:,}, but this offence can't be compounded "
+                              "under the Motor Vehicles Act now, so the Act figure applies.")
+            src, node = "central", central
+            switched = True
+        elif node.get("verify_status") == "unverified":
             sure = next(((s_, n_) for s_, n_ in levels[1:] if n_.get("verify_status") in ("verified", "corrected")), None)
             if sure:
                 amt, act = node.get("first_offence"), sure[1].get("first_offence")
-                vio = self.get_violation(violation_code) or {}
                 place = {"city": "The city's", "state": "The state's"}.get(src, "A local")
                 if not amt or not act or amt == act:
                     use_act = True                     # same figure: show it with the verified label
@@ -527,10 +539,6 @@ class GraphEngine:
                     use_act = True                     # a state can't compound above the Act's amount
                     local_note = (f"{place} own schedule lists ₹{amt:,}, above what the Act allows, so the amount "
                                   "shown is the Motor Vehicles Act figure.")
-                elif vio.get("compoundable") is False:
-                    use_act = True                     # non-compoundable: no state compounding amount applies
-                    local_note = (f"{place} own schedule lists ₹{amt:,}, but this offence can't be compounded "
-                                  "on the spot, so the court applies the Motor Vehicles Act figure.")
                 else:
                     use_act = False                    # a lower state compounding amount is lawful (s.200)
                     local_note = (f"This is {place.lower()} compounding amount (unverified); the Motor Vehicles "
@@ -725,7 +733,8 @@ class GraphEngine:
                 fine = self.get_fine(code, state_code, city_code,
                                      vehicle_codes[0] if vehicle_codes else None)
                 if fine:
-                    first  = f"₹{fine['first_offence']}"  if fine.get("first_offence")  else "–"
+                    first  = (f"₹{fine['first_offence']}" if fine.get("first_offence")
+                              else "warning" if fine.get("first_offence") == 0 else "–")
                     repeat = f"₹{fine['repeat_offence']}" if fine.get("repeat_offence") else "–"
                     imp    = f" + jail: {fine['imprisonment']}" if fine.get("imprisonment") else ""
                     src    = fine.get("fine_source","central")
@@ -802,6 +811,9 @@ class GraphEngine:
                                      or vio.get("consequence"))  if vio else None,
             "fine_first":           fine.get("first_offence"),
             "fine_repeat":          fine.get("repeat_offence"),
+            # What the two figures alone can't say (premium multiples, ranges, warnings).
+            "amount_note":          (fine.get("note") if fine.get("fine_source", "central") == "central"
+                                     else None),
             # Set when the repeat amount came from a broader schedule
             # (e.g. city lists only the first offence → central MV Act repeat).
             "fine_repeat_source":   fine.get("repeat_offence_source"),
@@ -838,7 +850,7 @@ class GraphEngine:
                 # Build a human-readable timeline list for the UI
                 timeline = []
                 base_date = "Before updates"
-                if fine.get("first_offence"):
+                if fine.get("first_offence") is not None:
                     timeline.append({
                         "label":      base_date,
                         "fine_first": fine["first_offence"],

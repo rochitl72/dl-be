@@ -26,9 +26,9 @@ CASES = [
     ("what is the fine for drunk driving", "what about repeat offence?", DRUNK, "15,000"),
     ("what is the fine for drunk driving", "can I go to jail?", DRUNK, "Imprisonment"),
     ("what is the fine for drunk driving", "can it be paid on the spot?", DRUNK, "compoundable"),
-    ("fine for no insurance", "second offence?", INS, "4,000"),
+    ("fine for no insurance", "second offence?", INS, "10,000"),
     ("fine for triple riding", "what about the 2nd time", TRIPLE, "Repeat|repeat"),
-    ("I jumped a red light on my bike", "what if it's my second time?", RED, "2,000"),
+    ("I jumped a red light on my bike", "what if it's my second time?", RED, "10,000"),
     ("helmet fine", "dusri baar kitna?", HELMET, "Repeat"),
     ("I was riding without a helmet", "and for the pillion?", PILLION, "Pillion"),
     ("what is the fine for not wearing a helmet?", "and in a car without seatbelt?",
@@ -37,8 +37,8 @@ CASES = [
     ("fine for no helmet", "what about the person sitting behind", PILLION, "Pillion"),
     ("fine for seat belt", "can I pay it online?", "SAFETY_NO_SEATBELT_DRIVER", "echallan"),
     ("I was not drunk", "what if it was the second time?", None, "Which offence"),
-    ("fine for no helmet", "and for jumping a signal?", RED, "2,000|1,000"),
-    ("I was riding without a helmet", "and for jumping a signal?", RED, "2,000|1,000"),
+    ("fine for no helmet", "and for jumping a signal?", RED, "5,000"),
+    ("I was riding without a helmet", "and for jumping a signal?", RED, "5,000"),
     ("I was riding without a helmet", "what about drunk driving", DRUNK, "10,000"),
 ]
 

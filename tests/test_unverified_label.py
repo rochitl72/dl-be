@@ -36,9 +36,9 @@ class Label(unittest.TestCase):
         return env.get("reply") or env.get("question") or ""
 
     def test_unverified_amount_is_labelled(self):
-        for turns in (["fine for jumping a red light"], ["fine for using phone while driving"],
-                      ["fine for jumping a red light", "what about repeat offence?"],
-                      ["I jumped a red light on my bike", "what is my total?"]):
+        for turns in (["fine for tinted glass"], ["fine for pressure horn"],
+                      ["fine for tinted glass", "what about repeat offence?"],
+                      ["fine for tinted glass", "what is my total?"]):
             with self.subTest(turns=turns):
                 self.assertIn("Yet to be verified", self.ask(*turns))
 
@@ -46,8 +46,8 @@ class Label(unittest.TestCase):
         self.assertNotIn("Yet to be verified", self.ask("fine for no helmet"))
 
     def test_only_the_unchecked_offence_is_named(self):
-        line = self.ask("I was riding without a helmet and jumped a red light").split("Yet to be verified:")[1]
-        self.assertIn("red traffic light", line)
+        line = self.ask("I was riding without a helmet with a pressure horn").split("Yet to be verified:")[1]
+        self.assertIn("horn", line.lower())
         self.assertNotIn("helmet", line)
 
 

@@ -68,11 +68,12 @@ def _card(code: str, place: dict, session: dict) -> Optional[dict]:
 
 
 def _amount(card: Optional[dict]) -> str:
-    if not card or not card.get("fine_first"):
+    if not card or card.get("fine_first") is None:
         return "not listed"
     star = " \\*" if card.get("verify_status") == "unverified" else ""
     repeat = f" (repeat ₹{card['fine_repeat']:,})" if card.get("fine_repeat") else ""
-    return f"₹{card['fine_first']:,}{repeat}{star}"
+    first = f"₹{card['fine_first']:,}" if card["fine_first"] else "warning"
+    return f"{first}{repeat}{star}"
 
 
 def _here(session: dict) -> dict:

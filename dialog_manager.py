@@ -1658,7 +1658,9 @@ class DialogManager:
         prev_loc = prev_city_name or prev_state or "before"
         def _rs(c):
             v = (c or {}).get("fine_first")
-            return f"₹{int(v):,}" if isinstance(v, (int, float)) and v else "not specified"
+            if isinstance(v, (int, float)):
+                return f"₹{int(v):,}" if v else "a warning (no fine)"
+            return "not specified"
         name = (new_card or prev_card or {}).get("violation_name", "this offence")
         now, before = _rs(new_card), _rs(prev_card)
         if now == before:
@@ -1747,7 +1749,8 @@ class DialogManager:
                 "I couldn't find a specific fine for that combination. "
                 "Try a different violation or rephrase your question."
             )
-        first  = f"₹{card['fine_first']:,}"  if card.get("fine_first")  else "varies"
+        first  = (f"₹{card['fine_first']:,}" if card.get("fine_first")
+                  else "a warning (no fine)" if card.get("fine_first") == 0 else "varies")
         repeat = (f"₹{card['fine_repeat']:,}" if card.get("fine_repeat")
                   else "same as first (no separate repeat amount)")
         imp    = f" • Imprisonment: {card['imprisonment']}" if card.get("imprisonment") else ""
@@ -1756,6 +1759,9 @@ class DialogManager:
         head   = f"**{card.get('violation_name','')}**{sec}"
         body   = f"First offence: {first} · Repeat: {repeat}{imp}\nFine source: {src}"
         veh    = s.get("vehicle_type")
+        note = card.get("amount_note") or ""
+        if note.startswith(("Since 15 Aug 2026", "s.194C", "s.184")):
+            body += f"\n{note}"
         if veh:
             body += f"\nApplies to: {veh}"
         return f"{head}\n{body}"

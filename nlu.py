@@ -123,8 +123,8 @@ _FAQ: List[Tuple[re.Pattern, str]] = [
      "(photos, dashcam, documents). Check the challan status first at echallan.parivahan.gov.in."),
     (re.compile(r"\b(what\s+(does|is)\s+(a\s+)?compound\w*|compound\w*\s+(means?|meaning)|meaning\s+of\s+compound\w*|non[-\s]?compoundable\s+(means?|meaning))\b", re.I),
      "📘 A **compoundable** offence can be settled by paying the compounding fee (on the spot or "
-     "online) — no court case (MV Act §200). A **non-compoundable** offence (e.g. drunk driving) "
-     "must go to court, where the magistrate decides the penalty."),
+     "online) — no court case (MV Act §200). A **non-compoundable** offence can't be settled with "
+     "that spot fee; serious ones like drunk driving go to court, where the magistrate decides."),
     (re.compile(r"\b(why\s+(is|are)\s+(the\s+)?(fine|fines|penalt\w+)\s+(so\s+)?(high|much|expensive|steep))\b", re.I),
      "📈 Fines were raised sharply by the **Motor Vehicles (Amendment) Act, 2019** — India records "
      "well over 1.5 lakh road deaths a year, so penalties were made a real deterrent. States can "
@@ -201,6 +201,8 @@ _RECAP_RE = re.compile(r"\b(summar\w+|recap|what\s+have\s+we\s+(discussed|covere
 
 
 def _fmt(amount) -> str:
+    if amount == 0 and amount is not None:
+        return "a warning (no fine)"
     return f"₹{int(amount):,}" if isinstance(amount, (int, float)) and amount else "not specified"
 
 

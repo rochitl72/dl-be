@@ -529,6 +529,7 @@ class Reasoner:
                 f["verify_status"] = card.get("verify_status")
                 f["verify_note"] = card.get("verify_note")
                 f["citation"] = card.get("citation")
+                f["amount_note"] = card.get("amount_note")
             else:
                 f.update({"fine_first": None, "fine_repeat": None, "imprisonment": None,
                           "compoundable": vio.get("compoundable"), "fine_source": None})

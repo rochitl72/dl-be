@@ -19,7 +19,7 @@ def _names(env: dict, session: dict, reply: str) -> List[str]:
         for o in person.get("offences") or []:
             add(o.get("name"), o.get("verify_status"))
     for row in story.get("may_apply") or []:
-        if row.get("fine_first"):
+        if row.get("fine_first") is not None:
             from graph_engine import get_graph_engine
             card = get_graph_engine().quick_fine(row["code"], session.get("state_code"), session.get("city_code")) or {}
             add(row.get("name"), card.get("verify_status"))

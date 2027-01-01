@@ -165,6 +165,8 @@ def _with_slots(reply: str, session: dict, vio_code: str = "?", needs: str = "no
 def _fmt_fine(amount: Optional[int]) -> str:
     if amount is None:
         return "as per schedule"
+    if amount == 0:
+        return "a warning (no fine)"
     return f"₹{amount:,}"
 
 
@@ -221,7 +223,7 @@ def _build_fine_response(session: dict, vio_code: str) -> str:
         src = card.get("fine_source", "central")
         src_note = f" — {src} schedule"
 
-    if card and card.get("fine_first"):
+    if card and card.get("fine_first") is not None:
         first_str  = _fmt_fine(card["fine_first"])
         repeat_str = _fmt_fine(card.get("fine_repeat")) if card.get("fine_repeat") else None
 
@@ -235,6 +237,9 @@ def _build_fine_response(session: dict, vio_code: str) -> str:
             if card.get("fine_repeat_source") and card["fine_repeat_source"] != card.get("fine_source"):
                 lead += f" ({card['fine_repeat_source']} schedule)"
             lead += "."
+        note = card.get("amount_note") or ""
+        if note.startswith(("Since 15 Aug 2026", "s.194C", "s.184")):
+            lead += f" {note}"
     else:
         lead = (
             f"**{name}**{sec_str} is an offence under the Motor Vehicles Act. "
@@ -252,7 +257,7 @@ def _build_fine_response(session: dict, vio_code: str) -> str:
     compound_note = (
         "✅ Compoundable — can be paid on-the-spot to the officer."
         if compound else
-        "❌ NOT compoundable — requires a court appearance."
+        "❌ Not compoundable — it can't be settled with a spot fine."
     )
     details.append(compound_note)
     if details:

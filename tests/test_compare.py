@@ -17,8 +17,8 @@ import api  # noqa: E402
 
 # (messages, text the last answer must contain, text it must not)
 CASES = [
-    (["fine for no helmet", "and in Bangalore?"], ["Chennai", "Bengaluru", "₹500", "₹1,000"], []),
-    (["fine for jumping a red light", "what about Delhi?"], ["Delhi", "red traffic light", "Yet to be verified"], []),
+    (["fine for no helmet", "and in Bangalore?"], ["Chennai", "Bengaluru", "₹1,000"], []),
+    (["fine for jumping a red light", "what about Delhi?"], ["Delhi", "red traffic light", "₹5,000"], []),
     (["Is the helmet fine higher in Delhi or Chennai?"], ["| Delhi | Chennai |", "helmet"], []),
     (["compare drunk driving fine in Mumbai and Pune"], ["| Mumbai | Pune |", "₹10,000"], []),
     (["fine for no helmet vs triple riding"], ["helmet", "triple riding"], []),

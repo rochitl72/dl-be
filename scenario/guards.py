@@ -75,6 +75,8 @@ def _envelope(session: dict, text: str, reply: str, intent: str) -> dict:
 
 
 def _rupees(n) -> str:
+    if n == 0:
+        return "a warning (no fine)"
     return f"₹{int(n):,}"
 
 
@@ -363,7 +365,7 @@ def premise_reference(session: dict, text: str) -> str:
         card = get_graph_engine().quick_fine(code, session.get("state_code"), session.get("city_code"))
     except Exception:
         card = None
-    if not card or not card.get("fine_first"):
+    if not card or card.get("fine_first") is None:
         return ""
     where = f" in {session['city_name']}" if session.get("city_name") else ""
     sec = card.get("mv_section")
