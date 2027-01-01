@@ -2137,6 +2137,17 @@ def _extract_and_reply(
     if referred is not None:
         return referred
 
+    # ── Two places / two offences / "and in <city>?" ──────────────────────────
+    if text and session.get("conversation_mode") != "incident":
+        try:
+            from scenario import compare
+            side = compare.answer(session, text, _current_cards(session))
+        except Exception:
+            logging.getLogger("drivelegal.scenario").exception("comparison failed")
+            side = None
+        if side:
+            return _reply_turn(session, text, side["reply"])
+
     # ── Out-of-scope / greeting gate (pre-LLM) ────────────────────────────────
     scoped = scope_response(text)
     if scoped is not None:

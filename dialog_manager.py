@@ -1373,6 +1373,10 @@ class DialogManager:
         state/city unambiguously; otherwise returns None."""
         if s.get("stage") != "answered" or not s.get("violation_code"):
             return None
+        from dynamic_chatbot import _current_cards
+        from scenario import compare
+        if compare.takes_over(s, message, _current_cards(s)):
+            return None                  # another offence or two places named: answered side by side
         disamb = self.locator.disambiguate(message)
         cands  = disamb.get("candidates") or []
         new_state = new_city = new_city_name = None
@@ -1391,6 +1395,9 @@ class DialogManager:
         )
         if out is None:
             s["messages"].pop()
+        else:
+            from scenario import unverified
+            unverified.note(out, s)
         return out
 
     def _after_answer(self, s: dict, message: str) -> dict:

@@ -34,7 +34,7 @@ def _names(env: dict, session: dict, reply: str) -> List[str]:
 def note(env: dict, session: dict) -> dict:
     key = "reply" if env.get("reply") else "question"
     reply = env.get(key) or ""
-    if "₹" not in reply:
+    if "₹" not in reply or "yet to be verified" in reply.lower():
         return env
     names = _names(env, session, reply)
     if not names:
